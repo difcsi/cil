@@ -405,6 +405,7 @@ int main(int argc, char **argv)
 	     (int)sizeof(long), alignof_long, (int)sizeof(long long), alignof_longlong,
 	     (int)sizeof(int *), alignof_ptr,
 	     alignof_enum,
+	     (int)sizeof(float), alignof_float,
 #ifdef HAVE_FLOAT32X_DEF
 	     (int)sizeof(_Float32x), alignof_float32x,
 #else
@@ -415,7 +416,7 @@ int main(int argc, char **argv)
 #else
              0, 0,
 #endif
-	     (int)sizeof(float), alignof_float, (int)sizeof(double), alignof_double,
+	     (int)sizeof(double), alignof_double,
 	     (int)sizeof(long double), alignof_longdouble,
 #ifdef HAVE_FLOAT128_DEF
        (int)sizeof(_Float128), alignof_float128,
