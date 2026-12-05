@@ -1613,6 +1613,7 @@ sub new {
                 push @{$stub->{CILARGS}}, "--cstd", "c11";
             }},
       "-fgnu89-inline" => {
+            TYPE => 'ALLARGS',
             RUN => sub {
                 push @{$stub->{CILARGS}}, "--gnu89inline";
             }},
