@@ -1634,10 +1634,25 @@ let removeOuterQualifierAttributes t =
   let (_, a') = partitionQualifierAttributes a in
   setTypeAttrs t a'
 
+(* Qualifiers of an array typedef qualify its elements (C11 6.7.3p9), not
+   the pointer the array decays to. *)
+let qualifyArrayElems (al: attributes) (t: typ) : typ =
+  let (q, al') = List.partition (function
+      | Attr (("const" | "pconst" | "volatile" | "restrict"), []) -> true
+      | _ -> false
+    ) al in
+  let rec addQ (t: typ) : typ =
+    match t with
+      TArray (bt, l, a) -> TArray (addQ bt, l, a)
+    | _ -> typeAddAttributes q t
+  in
+  typeAddAttributes al' (if q = [] then t else addQ t)
+
 let unrollType (t: typ) : typ =
   let rec withAttrs (al: attributes) (t: typ) : typ =
     match t with
       TNamed (r, a') -> withAttrs (addAttributes al a') r.ttype
+    | TArray _ -> qualifyArrayElems al t
     | x -> typeAddAttributes al x
   in
   withAttrs [] t
@@ -1647,7 +1662,7 @@ let rec unrollTypeDeep (t: typ) : typ =
     match t with
       TNamed (r, a') -> withAttrs (addAttributes al a') r.ttype
     | TPtr(t, a') -> TPtr(unrollTypeDeep t, addAttributes al a')
-    | TArray(t, l, a') -> TArray(unrollTypeDeep t, l, addAttributes al a')
+    | TArray(t, l, a') -> qualifyArrayElems al (TArray(unrollTypeDeep t, l, a'))
     | TFun(rt, args, isva, a') ->
         TFun (unrollTypeDeep rt,
               (match args with
