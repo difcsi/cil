@@ -1769,6 +1769,9 @@ val mkBlock: stmt list -> block
 (** Construct a statement consisting of just one instruction *)
 val mkStmtOneInstr: instr -> stmt
 
+(** Whether some variables are declared directly in the block, by [VarDecl] *)
+val blockDeclaresVars: block -> bool
+
 (** Try to compress statements so as to get maximal basic blocks.
    use this instead of List.@ because you get fewer basic blocks *)
 val compactStmts: stmt list -> stmt list
