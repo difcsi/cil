@@ -3093,6 +3093,7 @@ and doAttr (a: A.attribute) : attribute list =
   in
   match a with
   | ("__attribute__", []) -> []  (* An empty list of gcc attributes *)
+  | ("const", []) -> [Attr("const", []); Attr("pconst", [])]
   | (s, []) -> [Attr (stripUnderscore s, [])]
   | (s, el) ->
 
