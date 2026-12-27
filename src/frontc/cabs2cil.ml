@@ -773,7 +773,8 @@ let eliminateSizeOfAlignOfExpVisitor = object (self)
   inherit nopCilVisitor
   method! vexpr e: exp visitAction =
     match e with
-      SizeOfE e' -> ChangeTo (SizeOf (typeOf e'))
+      SizeOfE (Const _) -> SkipChildren
+    | SizeOfE e' -> ChangeTo (SizeOf (typeOf e'))
     | AlignOfE e' -> ChangeTo (AlignOf (typeOf e'))
     | _ -> DoChildren
 end
@@ -5508,7 +5509,7 @@ and doInitializer
   if debugInit then
     ignore (E.log "Finished the initializer for %s\n  init=%a\n  typ=%a\n  acc=%a\n"
            vi.vname d_init init d_type typ' d_chunk acc);
-  acc, rewriteInitExprs eliminateSizeOfAlignOfExpr init, typ''
+  acc, init, typ''
 
 
 
@@ -6173,7 +6174,7 @@ and createLocal ?allow_var_decl:(allow_var_decl=true) ((_, sto, _, _) as specs)
              Push a prototype for the function, just in case. Hopefully,
              if does not refer to the locals *)
           cabsPushGlobal (GVarDecl (!currentFunctionFDEC.svar, !currentLoc));
-          Some ie'
+          Some (rewriteInitExprs eliminateSizeOfAlignOfExpr ie')
         end
       in
       vi.vinit.init <- init;
