@@ -240,6 +240,11 @@ let reduce_multichar typ =
     (fun acc v -> add_cilint (shift_left_cilint acc radix) @@ (cilint_of_int64 v))
     zero_cilint
 
+let wideCharType = function
+  | CHAR16_T -> !char16Type
+  | CHAR32_T -> !char32Type
+  | _ -> !wcharType
+
 let interpret_character_constant char_list =
   let value = reduce_multichar charType char_list in
   if compare_cilint value (cilint_of_int 256) < 0 then
@@ -3927,7 +3932,7 @@ and doExp (asconst: bool)   (* This expression is used as a constant *)
             | _ -> E.s ("Error in CONST_WCHAR: not a wchar type");
             in
             let value = reduce_multichar wcType char_list in
-            let result = kintegerCilint !wcharKind value in
+            let result = kintegerCilint wcKind value in
             finishExp empty result (typeOf result)
 
         | A.CONST_FLOAT str -> begin
@@ -5636,16 +5641,16 @@ and doInit
                            (A.CONST_WSTRING (s,enc))))])) :: restil, _
     when(let bt' = unrollType bt in
          match bt' with
-           (* compare bt to wchar_t, ignoring signed vs. unsigned *)
-	   TInt _ when (bitsSizeOf bt') = (bitsSizeOf !wcharType) -> true
+           (* compare bt to the literal's character type, ignoring signed vs. unsigned *)
+	   TInt _ when (bitsSizeOf bt') = (bitsSizeOf (wideCharType enc)) -> true
 	 | TInt _ ->
-              (*Base type is a scalar other than wchar_t.  Maybe a char?*)
-	      E.s (error "Using a wide string literal to initialize something other than a wchar_t array.")
+              (*Base type is a scalar other than that.  Maybe a char?*)
+	      E.s (error "Using a wide string literal to initialize an array of another character type.")
 	 | _ -> false (* OK, this is probably an array of strings. Handle *)
         )             (* it with the other arrays below.*)
     ->
-      let maxWChar =  (*  (2**(bitsSizeOf !wcharType)) - 1  *)
-        Int64.sub (Int64.shift_left Int64.one (bitsSizeOf !wcharType))
+      let maxWChar =  (*  (2**(bitsSizeOf (wideCharType enc))) - 1  *)
+        Int64.sub (Int64.shift_left Int64.one (bitsSizeOf (wideCharType enc)))
           Int64.one in
       let charinits =
 	let init c =
