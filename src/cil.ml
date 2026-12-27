@@ -3890,9 +3890,18 @@ class defaultCilPrinterClass : cilPrinter = object (self)
           | TArray(t, Some exp, args) -> TArray(patchTypeNotVLA t, None, args)
           | _ -> t
         in
+        let rec hasIncompleteElements t =
+          match t with
+          | TPtr(t, _) -> hasIncompleteElements t
+          | TArray(TArray(_, None, _), _, _) -> true
+          | TArray(t, _, _) -> hasIncompleteElements t
+          | _ -> false
+        in
         let patchArgNotUseVLACast exp =
           match exp with
-          | CastE(k, t, e) -> CastE(k, patchTypeNotVLA t, e)
+          | CastE(k, t, e) ->
+              let t' = patchTypeNotVLA t in
+              CastE(k, (if hasIncompleteElements t' then voidPtrType else t'), e)
           | e -> e
         in
         self#pLineDirective l
