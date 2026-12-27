@@ -7002,7 +7002,11 @@ and doStatement (s : A.statement) : chunk =
 
     | A.BLOCK (b, loc) ->
         currentLoc := convLoc loc;
-        doBody b
+        let c = doBody b in
+        if blockDeclaresVars (mkBlock (mkStmt (Instr c.postins) :: c.stmts)) then
+          { (s2c (mkStmt (Block (c2block c)))) with cases = c.cases }
+        else
+          c
 
     | A.SEQUENCE (s1, s2, loc) ->
         (doStatement s1) @@ (doStatement s2)

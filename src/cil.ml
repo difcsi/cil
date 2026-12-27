@@ -1374,6 +1374,12 @@ let mkStmtOneInstr (i: instr) = mkStmt (Instr [i])
 let dummyInstr = (Asm([], ["dummy statement!!"], [], [], [], lu))
 let dummyStmt =  mkStmt (Instr [dummyInstr])
 
+let blockDeclaresVars (b: block) : bool =
+  List.exists (fun s ->
+      match s.skind with
+        Instr il -> List.exists (function VarDecl _ -> true | _ -> false) il
+      | _ -> false) b.bstmts
+
 let compactStmts (b: stmt list) : stmt list =
       (* Try to compress statements. Scan the list of statements and remember
          the last instrunction statement encountered, along with a Clist of
@@ -1397,7 +1403,7 @@ let compactStmts (b: stmt list) : stmt list =
         else
           finishLast (compress s ils rest)
 
-    | {skind=Block b;labels = []; _} :: rest when b.battrs = [] ->
+    | {skind=Block b;labels = []; _} :: rest when b.battrs = [] && not (blockDeclaresVars b) ->
         compress lastinstrstmt lastinstrs (b.bstmts@rest)
     | s :: rest ->
         let res = s :: compress dummyStmt Clist.empty rest in
