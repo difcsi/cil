@@ -1462,7 +1462,7 @@ let attributeHash: (string, attributeClass) H.t =
   List.iter (fun a -> H.add table a AttrFunType)
     [ "format"; "regparm"; "longcall";
       "noinline"; "always_inline"; "gnu_inline"; "leaf"; "cold"; "alloc_size";
-      "artificial"; "warn_unused_result"; "nonnull"; "pure"; "no_sanitize"
+      "artificial"; "warn_unused_result"; "nonnull"; "pure"; "no_sanitize"; "access"
     ];
 
   List.iter (fun a -> H.add table a AttrFunType)
