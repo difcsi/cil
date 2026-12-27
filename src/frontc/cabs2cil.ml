@@ -6198,7 +6198,7 @@ and createLocal ?allow_var_decl:(allow_var_decl=true) ((_, sto, _, _) as specs)
       let sevarsize = (* Chunk that is needed to pull out things for variable-length arrays *)
         if isvarsize then
           begin
-            if inite != A.NO_INIT then
+            if inite != A.NO_INIT && isArrayType vi.vtype then
               E.s (error "Variable-sized array cannot have initializer")
             else if not allow_var_decl then
               E.s (error "VLAs in conjunction with computed gotos are unsupported.")
