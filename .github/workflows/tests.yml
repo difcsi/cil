@@ -1,46 +1,31 @@
 name: build and run tests
-# https://github.com/avsm/setup-ocaml
 
 on:
   - push
   - pull_request
   - workflow_dispatch
 
+# On the self-hosted runner on er-colo-inf01, in its cil-ci image (Ubuntu 24.04 with an opam switch
+# per ocaml-version below, holding CIL's dependencies), which is defined and built on that machine.
+# The runner only takes jobs from difcsi or stephenrkell.
 jobs:
   tests:
     strategy:
       fail-fast: false
       matrix:
-        os:
-          # - macos-13
-          - ubuntu-latest
-          # - windows-latest
         ocaml-version:
           - 4.12.0
-          # - 4.13.1
-          # - 4.14.x
-          # - 5.0.0
-          # - 5.1.0
           - 5.2.0
 
-        # include:
-        #  - os: macos-latest
-        #     ocaml-version: 4.14.x
-
-    runs-on: ${{ matrix.os }}
+    runs-on: [self-hosted, cil]
+    container: localhost:5000/cil-ci:1
+    env:
+      OPAMSWITCH: ${{ matrix.ocaml-version }}
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
-      - name: Setup OCaml ${{ matrix.ocaml-version }}
-        uses: ocaml/setup-ocaml@v3
-        with:
-          ocaml-compiler: ${{ matrix.ocaml-version }}
-
-      - run: opam pin add goblint-cil.dev . --no-action
-      - run: opam depext goblint-cil --yes
-      - run: opam depext goblint-cil --yes --with-test
       - run: opam install . --deps-only --with-test
       - run: opam exec -- dune build
       - run: opam exec -- dune runtest
@@ -49,5 +34,5 @@ jobs:
         uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: ${{ matrix.os }}-${{ matrix.ocaml-version }}
+          name: test-log-${{ matrix.ocaml-version }}
           path: _build/default/test/cil.log
