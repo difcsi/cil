@@ -401,6 +401,21 @@ let lex_unescaped remainder lexbuf =
   let prefix = Int64.of_int (Char.code (Lexing.lexeme_char lexbuf 0)) in
   prefix :: remainder lexbuf
 
+let lex_utf8 wide remainder lexbuf =
+  let bytes = Cabshelper.explodeStringToInts (Lexing.lexeme lexbuf) in
+  if wide then
+    let first = Int64.logand (List.hd bytes) (Int64.of_int (0x7F lsr List.length bytes)) in
+    let add value byte = Int64.logor (Int64.shift_left value 6) (Int64.logand byte 0x3FL) in
+    List.fold_left add first (List.tl bytes) :: remainder lexbuf
+  else
+    bytes @ remainder lexbuf
+
+let utf16_representation value =
+  if value <= 0xFFFFL then [value]
+  else
+    let rest = Int64.sub value 0x10000L in
+    [Int64.add 0xD800L (Int64.shift_right_logical rest 10); Int64.add 0xDC00L (Int64.logand rest 0x3FFL)]
+
 let lex_comment remainder lexbuf =
   let ch = Lexing.lexeme_char lexbuf 0 in
   let prefix = Int64.of_int (Char.code ch) in
@@ -481,6 +496,9 @@ let hex_escape = '\\' ['x' 'X'] hexdigit+
 let oct_escape = '\\' octdigit octdigit? octdigit?
 let hexquad = hexdigit hexdigit hexdigit hexdigit
 let universal_escape = '\\' ('u' hexquad | 'U' hexquad hexquad)
+let utf8_tail = ['\128'-'\191']
+let utf8_char = ['\194'-'\223'] utf8_tail | ['\224'-'\239'] utf8_tail utf8_tail
+              | ['\240'-'\244'] utf8_tail utf8_tail utf8_tail
 let ident = (letter|'_'|'$'|universal_escape)(letter|decdigit|'_'|'$'|universal_escape)*
 
 (* Pragmas that are not parsed by CIL.  We lex them as PRAGMA_LINE tokens *)
@@ -524,37 +542,37 @@ rule initial =
                                         }
 |		'#'			{ addWhite lexbuf; hash lexbuf}
 |               "_Pragma" 	        { PRAGMA (currentLoc ()) }
-|		'\''			{ CST_CHAR (chr lexbuf, currentLoc ())}
-|		"L'"			{ CST_WCHAR (chr lexbuf, currentLoc ()) }
-|   "u'"      { CST_CHAR16 (chr lexbuf, currentLoc ()) }
-|   "U'"      { CST_CHAR32 (chr lexbuf, currentLoc ()) }
+|		'\''			{ CST_CHAR (chr false lexbuf, currentLoc ())}
+|		"L'"			{ CST_WCHAR (chr true lexbuf, currentLoc ()) }
+|   "u'"      { CST_CHAR16 (chr true lexbuf, currentLoc ()) }
+|   "U'"      { CST_CHAR32 (chr true lexbuf, currentLoc ()) }
 |		'"'			{ addLexeme lexbuf; (* '"' *)
 (* matth: BUG:  this could be either a regular string or a wide string.
     e.g. if it's the "world" in
        L"Hello, " "world"
     then it should be treated as wide even though there's no L immediately
     preceding it.  See test/small1/wchar5.c for a failure case. *)
-                                          try CST_STRING (str lexbuf, currentLoc ())
+                                          try CST_STRING (str false lexbuf, currentLoc ())
                                           with e ->
                                              raise (InternalError
                                                      ("str: " ^
                                                       Printexc.to_string e))}
 |   "u8\""    { addLexeme lexbuf; (* '"' *)
-                                          try CST_U8STRING (str lexbuf, currentLoc ())
+                                          try CST_U8STRING (str false lexbuf, currentLoc ())
                                           with e ->
                                              raise (InternalError
                                                      ("str: " ^
                                                       Printexc.to_string e))}
 |		"L\""			{ (* weimer: wchar_t string literal *)
-                                          try CST_WSTRING(str lexbuf, currentLoc ())
+                                          try CST_WSTRING(str true lexbuf, currentLoc ())
                                           with e ->
                                              raise (InternalError
                                                      ("wide string: " ^
                                                       Printexc.to_string e))}
-|   "u\""       {try CST_STRING16(str lexbuf, currentLoc ())
+|   "u\""       {try CST_STRING16(List.concat_map utf16_representation (str true lexbuf), currentLoc ())
                   with e ->
                     raise (InternalError ("wide string: " ^ Printexc.to_string e))}
-|   "U\""       {try CST_STRING32(str lexbuf, currentLoc ())
+|   "U\""       {try CST_STRING32(str true lexbuf, currentLoc ())
                   with e ->
                     raise (InternalError ("wide string: " ^ Printexc.to_string e))}
 |		floatnum		{CST_FLOAT (Lexing.lexeme lexbuf, currentLoc ())}
@@ -659,7 +677,7 @@ and matchingpars = parse
 		  addComment sl;
                   matchingpars lexbuf}
 |  '"'		{ addWhite lexbuf; (* '"' *)
-                  let _ = str lexbuf in
+                  let _ = str false lexbuf in
                   matchingpars lexbuf
                  }
 | _              { addWhite lexbuf; matchingpars lexbuf }
@@ -710,21 +728,23 @@ and pragma = parse
 |   _                   { let cur = Lexing.lexeme lexbuf in
                           cur ^ (pragma lexbuf) }
 
-and str = parse
+and str wide = parse
         '"'             {[]} (* no nul terminiation in CST_STRING '"' *)
-|	hex_escape	{addLexeme lexbuf; lex_hex_escape str lexbuf}
-|	oct_escape	{addLexeme lexbuf; lex_oct_escape str lexbuf}
-|	escape		{addLexeme lexbuf; lex_simple_escape str lexbuf}
-| universal_escape {addLexeme lexbuf; lex_universal_escape false str lexbuf}
-|	_		{addLexeme lexbuf; lex_unescaped str lexbuf}
+|	hex_escape	{addLexeme lexbuf; lex_hex_escape (str wide) lexbuf}
+|	oct_escape	{addLexeme lexbuf; lex_oct_escape (str wide) lexbuf}
+|	escape		{addLexeme lexbuf; lex_simple_escape (str wide) lexbuf}
+| universal_escape {addLexeme lexbuf; lex_universal_escape wide (str wide) lexbuf}
+|	utf8_char	{addLexeme lexbuf; lex_utf8 wide (str wide) lexbuf}
+|	_		{addLexeme lexbuf; lex_unescaped (str wide) lexbuf}
 
-and chr =  parse
+and chr wide = parse
 	'\''	        {[]}
-|	hex_escape	{lex_hex_escape chr lexbuf}
-|	oct_escape	{lex_oct_escape chr lexbuf}
-|	escape		{lex_simple_escape chr lexbuf}
-| universal_escape {lex_universal_escape true chr lexbuf}
-|	_		{lex_unescaped chr lexbuf}
+|	hex_escape	{lex_hex_escape (chr wide) lexbuf}
+|	oct_escape	{lex_oct_escape (chr wide) lexbuf}
+|	escape		{lex_simple_escape (chr wide) lexbuf}
+| universal_escape {lex_universal_escape true (chr wide) lexbuf}
+|	utf8_char	{lex_utf8 wide (chr wide) lexbuf}
+|	_		{lex_unescaped (chr wide) lexbuf}
 
 {
 
