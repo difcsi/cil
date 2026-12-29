@@ -773,7 +773,8 @@ let eliminateSizeOfAlignOfExpVisitor = object (self)
   inherit nopCilVisitor
   method! vexpr e: exp visitAction =
     match e with
-      SizeOfE e' -> ChangeTo (SizeOf (typeOf e'))
+      SizeOfE (Const _) -> SkipChildren
+    | SizeOfE e' -> ChangeTo (SizeOf (typeOf e'))
     | AlignOfE e' -> ChangeTo (AlignOf (typeOf e'))
     | _ -> DoChildren
 end
@@ -3087,6 +3088,7 @@ and doAttr (a: A.attribute) : attribute list =
   in
   match a with
   | ("__attribute__", []) -> []  (* An empty list of gcc attributes *)
+  | ("const", []) -> [Attr("const", []); Attr("pconst", [])]
   | (s, []) -> [Attr (stripUnderscore s, [])]
   | (s, el) ->
 
@@ -5508,7 +5510,7 @@ and doInitializer
   if debugInit then
     ignore (E.log "Finished the initializer for %s\n  init=%a\n  typ=%a\n  acc=%a\n"
            vi.vname d_init init d_type typ' d_chunk acc);
-  acc, rewriteInitExprs eliminateSizeOfAlignOfExpr init, typ''
+  acc, init, typ''
 
 
 
@@ -6173,7 +6175,7 @@ and createLocal ?allow_var_decl:(allow_var_decl=true) ((_, sto, _, _) as specs)
              Push a prototype for the function, just in case. Hopefully,
              if does not refer to the locals *)
           cabsPushGlobal (GVarDecl (!currentFunctionFDEC.svar, !currentLoc));
-          Some ie'
+          Some (rewriteInitExprs eliminateSizeOfAlignOfExpr ie')
         end
       in
       vi.vinit.init <- init;
@@ -6198,7 +6200,7 @@ and createLocal ?allow_var_decl:(allow_var_decl=true) ((_, sto, _, _) as specs)
       let sevarsize = (* Chunk that is needed to pull out things for variable-length arrays *)
         if isvarsize then
           begin
-            if inite != A.NO_INIT then
+            if inite != A.NO_INIT && isArrayType vi.vtype then
               E.s (error "Variable-sized array cannot have initializer")
             else if not allow_var_decl then
               E.s (error "VLAs in conjunction with computed gotos are unsupported.")

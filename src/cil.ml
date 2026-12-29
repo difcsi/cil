@@ -1450,7 +1450,7 @@ let attributeHash: (string, attributeClass) H.t =
   List.iter (fun a -> H.add table a (AttrName false))
     [ "section"; "constructor"; "destructor"; "unused"; "used"; "weak";
       "no_instrument_function"; "alias"; "no_check_memory_usage"; "visibility";
-      "exception"; "model"; (* "restrict"; *)
+      "deprecated"; "exception"; "model"; (* "restrict"; *)
       "aconst"; "__asm__" (* Gcc uses this to specify the name to be used in
                              assembly for a global  *)];
 
@@ -1462,7 +1462,7 @@ let attributeHash: (string, attributeClass) H.t =
   List.iter (fun a -> H.add table a AttrFunType)
     [ "format"; "regparm"; "longcall";
       "noinline"; "always_inline"; "gnu_inline"; "leaf"; "cold"; "alloc_size";
-      "artificial"; "warn_unused_result"; "nonnull"; "pure"; "no_sanitize"
+      "artificial"; "warn_unused_result"; "nonnull"; "pure"; "no_sanitize"; "access"
     ];
 
   List.iter (fun a -> H.add table a AttrFunType)
@@ -3884,9 +3884,18 @@ class defaultCilPrinterClass : cilPrinter = object (self)
           | TArray(t, Some exp, args) -> TArray(patchTypeNotVLA t, None, args)
           | _ -> t
         in
+        let rec hasIncompleteElements t =
+          match t with
+          | TPtr(t, _) -> hasIncompleteElements t
+          | TArray(TArray(_, None, _), _, _) -> true
+          | TArray(t, _, _) -> hasIncompleteElements t
+          | _ -> false
+        in
         let patchArgNotUseVLACast exp =
           match exp with
-          | CastE(k, t, e) -> CastE(k, patchTypeNotVLA t, e)
+          | CastE(k, t, e) ->
+              let t' = patchTypeNotVLA t in
+              CastE(k, (if hasIncompleteElements t' then voidPtrType else t'), e)
           | e -> e
         in
         self#pLineDirective l
