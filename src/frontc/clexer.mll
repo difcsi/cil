@@ -227,11 +227,7 @@ let init_lexicon _ =
                          THREAD loc
                        else
                          IDENT ("__thread", loc));
-      ("thread_local", fun loc ->
-                      if !Machdep.theMachine.Machdep.__thread_is_keyword then
-                         THREAD loc
-                       else
-                         IDENT ("__thread", loc));
+      (* not thread_local: a <threads.h> macro, a keyword only in C23 *)
       ("_Thread_local", fun loc ->
                       if !Machdep.theMachine.Machdep.__thread_is_keyword then
                          THREAD loc
